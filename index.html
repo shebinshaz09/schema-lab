@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Schema Studio - AI schema automation demo</title>
+<style>
+  :root { --ink:#16181d; --muted:#5d6472; --line:#e3e6eb; --bg:#f7f8fa; --ok:#127a3a; --bad:#b42318; --warn:#9a6700; --brand:#3b5bdb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:28px 32px 8px; max-width:1100px; margin:auto; }
+  header h1 { margin:0 0 4px; font-size:24px; }
+  header p { margin:0; color:var(--muted); }
+  main { max-width:1100px; margin:auto; padding:16px 32px 48px; display:grid; gap:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .card h2 { font-size:16px; margin:0 0 12px; }
+  .steps { display:flex; gap:8px; flex-wrap:wrap; margin:0; padding:0; list-style:none; }
+  .steps li { font-size:13px; padding:6px 10px; border-radius:999px; background:#eef1f6; color:var(--muted); }
+  .steps li.on { background:var(--brand); color:#fff; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  input[type=url], input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .row { display:flex; gap:10px; align-items:end; }
+  .row > div { flex:1; }
+  button { padding:10px 16px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:#fff; font:inherit; font-weight:600; cursor:pointer; white-space:nowrap; }
+  button.ghost { background:#fff; color:var(--brand); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  pre { background:#0f1115; color:#e6e6e6; padding:14px; border-radius:8px; overflow:auto; max-height:420px; font-size:12.5px; margin:0; }
+  .grid2 { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } .row { flex-direction:column; align-items:stretch; } }
+  ul.checks { list-style:none; margin:0; padding:0; }
+  ul.checks li { padding:6px 0; border-bottom:1px solid var(--line); display:flex; gap:8px; font-size:14px; }
+  .pass { color:var(--ok); font-weight:700; } .fail { color:var(--bad); font-weight:700; } .warn { color:var(--warn); font-weight:700; }
+  .status { font-size:14px; color:var(--muted); min-height:22px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  a { color:var(--brand); }
+  .note { font-size:12.5px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Schema Studio</h1>
+  <p>Paste a page URL. Make.com fetches the page, Gemini writes the JSON-LD, the workflow validates it, you approve it, and it is published to this test site.</p>
+</header>
+<main>
+  <section class="card">
+    <ol class="steps" id="steps">
+      <li data-s="1">1 Collect page data</li><li data-s="2">2 Gemini generates JSON-LD</li>
+      <li data-s="3">3 Validate</li><li data-s="4">4 Human approval</li><li data-s="5">5 Publish</li><li data-s="6">6 Rich Results Test</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Generate schema</h2>
+    <div class="row">
+      <div><label for="url">Page URL</label>
+        <input id="url" type="url" placeholder="https://bperfume.in/products/b-perfume-s-leather-long-lasting-extrait-de-parfum"></div>
+      <button id="gen">Generate</button>
+    </div>
+    <p class="status" id="status"></p>
+  </section>
+
+  <section class="grid2">
+    <div class="card"><h2>Generated JSON-LD</h2><pre id="out">// Output appears here</pre></div>
+    <div class="card">
+      <h2>Validation</h2>
+      <ul class="checks" id="checks"><li>Run a generation to see checks.</li></ul>
+      <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap">
+        <button id="approve" disabled>Approve &amp; publish</button>
+        <button id="reject" class="ghost" disabled>Reject</button>
+      </div>
+      <p class="status" id="pubstatus"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Run log</h2>
+    <table><thead><tr><th>Time</th><th>Page</th><th>Type</th><th>Checks</th><th>Status</th><th>Published</th></tr></thead>
+      <tbody id="log"></tbody></table>
+  </section>
+
+  <section class="card">
+    <details><summary>Settings (Make.com webhook URLs)</summary>
+      <label for="hookGen">Scenario 1 webhook - "Schema: generate"</label>
+      <input id="hookGen" type="text" placeholder="https://hook.eu1.make.com/...">
+      <label for="hookPub">Scenario 2 webhook - "Schema: approve &amp; publish"</label>
+      <input id="hookPub" type="text" placeholder="https://hook.eu1.make.com/...">
+      <label for="approver">Approver name</label>
+      <input id="approver" type="text" placeholder="Shebin">
+      <div style="margin-top:10px"><button class="ghost" id="save">Save settings</button></div>
+      <p class="note">Settings are kept in this browser only. Test page - not affiliated with any brand whose URL is tested; published pages are noindex.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  var current = null;
+
+  var DEF = { hookGen: 'https://hook.eu1.make.com/tjif5wyqguscshm0mxf7inwr5qught8i', hookPub: 'https://hook.eu1.make.com/63vnfeiun0xl7gtxy8xq5dyfl2po9qaw', approver: '' };
+  ['hookGen', 'hookPub', 'approver'].forEach(function (k) { $(k).value = store.get(k, '') || DEF[k]; });
+  $('save').onclick = function () { ['hookGen', 'hookPub', 'approver'].forEach(function (k) { store.set(k, $(k).value.trim()); }); $('save').textContent = 'Saved'; };
+
+  function step(n) { [].forEach.call($('steps').children, function (li) { li.classList.toggle('on', +li.dataset.s <= n); }); }
+
+  // Second, independent validation in the browser (the Make scenario validates too).
+  function validate(s) {
+    var c = [];
+    var add = function (ok, label, level) { c.push({ ok: ok, label: label, level: level || (ok ? 'pass' : 'fail') }); };
+    var types = [].concat(s['@type'] || []);
+    add(s['@context'] === 'https://schema.org', '@context is https://schema.org');
+    add(types.length > 0, '@type present (' + types.join(', ') + ')');
+    if (types.indexOf('Product') > -1) {
+      var offers = [].concat(s.offers || []);
+      add(!!s.name, 'name');
+      add([].concat(s.image || []).length > 0, 'image (' + [].concat(s.image || []).length + ')');
+      add(!!(s.brand && s.brand.name), 'brand.name');
+      add(offers.length > 0, 'offers (' + offers.length + ')');
+      add(offers.every(function (o) { return typeof o.price === 'number' && o.price > 0; }), 'every offer has a numeric price');
+      add(offers.every(function (o) { return /^[A-Z]{3}$/.test(o.priceCurrency || ''); }), 'priceCurrency ISO code');
+      add(offers.every(function (o) { return /schema\.org\/(InStock|OutOfStock|PreOrder)/.test(o.availability || ''); }), 'availability');
+      add(offers.every(function (o) { return !!o.hasMerchantReturnPolicy; }), 'hasMerchantReturnPolicy on every offer');
+      add(offers.every(function (o) { return !!o.shippingDetails; }), 'shippingDetails on every offer');
+      add(!s.aggregateRating, 'no invented aggregateRating', s.aggregateRating ? 'warn' : 'pass');
+    } else {
+      add(!!(s.name || s.headline), 'name / headline');
+    }
+    var ok = c.every(function (x) { return x.level !== 'fail'; });
+    return { ok: ok, checks: c };
+  }
+
+  function renderChecks(v, server) {
+    var html = v.checks.map(function (x) {
+      var sym = x.level === 'pass' ? '✓' : x.level === 'warn' ? '!' : '✗';
+      return '<li><span class="' + x.level + '">' + sym + '</span>' + x.label + '</li>';
+    }).join('');
+    if (server) html += '<li><span class="' + (server === 'PASS' ? 'pass' : 'fail') + '">' + (server === 'PASS' ? '✓' : '✗') + '</span>Make.com validation: ' + server + '</li>';
+    $('checks').innerHTML = html;
+  }
+
+  function addLog(row) {
+    var log = store.get('log', []); log.unshift(row); store.set('log', log.slice(0, 30)); drawLog();
+  }
+  function drawLog() {
+    $('log').innerHTML = store.get('log', []).map(function (r) {
+      return '<tr><td>' + r.time + '</td><td>' + r.page + '</td><td>' + r.type + '</td><td>' + r.checks + '</td><td>' + r.status + '</td><td>' +
+        (r.published ? '<a href="' + r.published + '" target="_blank" rel="noopener">page</a> · <a href="https://search.google.com/test/rich-results?url=' + encodeURIComponent(r.published) + '" target="_blank" rel="noopener">RRT</a>' : '') + '</td></tr>';
+    }).join('');
+  }
+  drawLog();
+
+  $('gen').onclick = function () {
+    var url = $('url').value.trim(), hook = $('hookGen').value.trim();
+    if (!url) { $('status').textContent = 'Enter a page URL.'; return; }
+    if (!hook) { $('status').textContent = 'Add the Scenario 1 webhook URL in Settings.'; return; }
+    $('gen').disabled = true; $('approve').disabled = true; $('reject').disabled = true;
+    step(1); $('status').textContent = 'Make.com is fetching the page and asking Gemini...';
+    fetch(hook + (hook.indexOf('?') > -1 ? '&' : '?') + 'url=' + encodeURIComponent(url))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        step(3);
+        var schema = typeof data.schema === 'string' ? JSON.parse(data.schema) : data.schema;
+        current = { id: data.id, url: url, schema: schema, server: data.validation };
+        $('out').textContent = JSON.stringify(schema, null, 2);
+        var v = validate(schema); renderChecks(v, data.validation);
+        var pass = v.ok && data.validation === 'PASS';
+        $('status').textContent = pass ? 'Valid. Review the JSON-LD and approve to publish.' : 'Validation failed - fix the prompt or source data and run again.';
+        $('approve').disabled = !pass; $('reject').disabled = false; if (pass) step(4);
+        addLog({ time: new Date().toLocaleString(), page: url.replace(/^https?:\/\//, '').slice(0, 60), type: [].concat(schema['@type']).join(','),
+                 checks: v.checks.filter(function (x) { return x.level === 'pass'; }).length + '/' + v.checks.length, status: pass ? 'Awaiting approval' : 'Failed' });
+      })
+      .catch(function (e) { $('status').textContent = 'Error: ' + e.message; })
+      .then(function () { $('gen').disabled = false; });
+  };
+
+  $('reject').onclick = function () { $('pubstatus').textContent = 'Rejected - nothing was published.'; $('approve').disabled = true; $('reject').disabled = true; };
+
+  $('approve').onclick = function () {
+    var hook = $('hookPub').value.trim();
+    if (!current || !hook) { $('pubstatus').textContent = 'Add the Scenario 2 webhook URL in Settings.'; return; }
+    $('approve').disabled = true; step(5); $('pubstatus').textContent = 'Publishing to GitHub Pages...';
+    var approver = store.get('approver', '') || 'reviewer';
+    fetch(hook + (hook.indexOf('?') > -1 ? '&' : '?') + 'id=' + encodeURIComponent(current.id) + '&approver=' + encodeURIComponent(approver))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        step(6);
+        $('pubstatus').innerHTML = 'Published: <a target="_blank" rel="noopener" href="' + d.pageUrl + '">' + d.pageUrl + '</a><br>GitHub Pages can take about a minute. Then <a target="_blank" rel="noopener" href="https://search.google.com/test/rich-results?url=' + encodeURIComponent(d.pageUrl) + '">open the Rich Results Test</a>.';
+        var log = store.get('log', []); if (log[0]) { log[0].status = 'Published by ' + approver; log[0].published = d.pageUrl; store.set('log', log); drawLog(); }
+      })
+      .catch(function (e) { $('pubstatus').textContent = 'Error: ' + e.message; $('approve').disabled = false; });
+  };
+})();
+</script>
+</body>
+</html>
